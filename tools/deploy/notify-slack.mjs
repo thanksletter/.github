@@ -7,6 +7,7 @@ const {
   SUCCESS_MESSAGE: successMessage,
   SITE_URL: siteUrl,
   SITE_LABEL: siteLabel,
+  JIRA_URL: jiraUrl,
 } = process.env;
 
 async function github(path) {
@@ -32,14 +33,18 @@ async function sendSlack(lines) {
   const response = await fetch(webhook, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: lines.join("\n"), unfurl_links: true, unfurl_media: true }),
+    body: JSON.stringify({ text: lines.join("\n"), unfurl_links: false, unfurl_media: false }),
   });
   if (!response.ok) throw new Error(`Slack ${response.status}: ${await response.text()}`);
 }
 
 try {
   const change = await findChange();
-  await sendSlack([`*${successMessage}*`, `<${change.url}|${change.title}>`, `> <${siteUrl}|${siteLabel}>`]);
+  const [, ticket, rest] = change.title.match(/^\[([A-Z]+-\d+)\]\s*(.*)$/) ?? [];
+  const summary = ticket
+    ? `<${jiraUrl}/${ticket}|${ticket}> <${change.url}|${rest}>`
+    : `<${change.url}|${change.title}>`;
+  await sendSlack([`*${successMessage}*`, summary, `> <${siteUrl}|${siteLabel}>`]);
   console.log("Slack 전송 완료");
 } catch (error) {
   console.error(error.message);
