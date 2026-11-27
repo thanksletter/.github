@@ -1,5 +1,11 @@
 <div align="center">
 
-<img src="brand-story.png" alt="Thanks Letter 브랜드 소개" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/01.png" alt="Thanks Letter 브랜드 소개 1" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/02.png" alt="Thanks Letter 브랜드 소개 2" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/03.png" alt="Thanks Letter 브랜드 소개 3" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/04.png" alt="Thanks Letter 브랜드 소개 4" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/05.png" alt="Thanks Letter 브랜드 소개 5" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/06.png" alt="Thanks Letter 브랜드 소개 6" width="100%" />
+<img src="https://raw.githubusercontent.com/thanksletter/.github/main/profile/brand-story/07.png" alt="Thanks Letter 브랜드 소개 7" width="100%" />
 
 </div>
