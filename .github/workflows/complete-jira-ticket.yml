@@ -1,0 +1,117 @@
+name: Complete Jira Ticket
+
+on:
+  workflow_call:
+    secrets:
+      JIRA_EMAIL:
+        required: true
+      JIRA_API_TOKEN:
+        required: true
+
+permissions:
+  pull-requests: read
+
+jobs:
+  complete:
+    if: ${{ github.event.pull_request.merged == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Link PR and complete ticket
+        env:
+          JIRA_BASE_URL: https://thanksto.atlassian.net
+          JIRA_TASK_TYPE_ID: '10003'
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          jira() {
+            curl --fail --silent --show-error \
+              --max-time 10 \
+              --user "$JIRA_EMAIL:$JIRA_API_TOKEN" \
+              --header 'Content-Type: application/json' \
+              "$@"
+          }
+
+          find_open_pull_requests() {
+            local repositories repository
+            repositories=$(gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" \
+              --jq '.[] | select(.archived | not) | .name') || return 1
+            for repository in $repositories; do
+              gh api --paginate "repos/$OWNER/$repository/pulls?state=open&per_page=100" \
+                --jq '.[] | "\(.html_url) \(.head.ref) \(.title)"' || return 1
+            done
+          }
+
+          tickets=$(printf '%s\n%s\n' "$PR_TITLE" "$PR_BRANCH" \
+            | grep -oiE 'thsltr-[0-9]+' \
+            | tr '[:lower:]' '[:upper:]' \
+            | sort -u || true)
+          if [ -z "$tickets" ]; then
+            echo "::warning::PR에서 티켓 번호를 찾지 못했습니다."
+            exit 0
+          fi
+
+          if ! open_pull_requests=$(find_open_pull_requests); then
+            echo "::error::열린 PR을 조회하지 못했습니다."
+            exit 1
+          fi
+
+          failed=0
+          for ticket in $tickets; do
+            issue_url="$JIRA_BASE_URL/rest/api/3/issue/$ticket"
+
+            if ! issue=$(jira "$issue_url?fields=issuetype,status,subtasks"); then
+              echo "::error::$ticket 티켓을 조회하지 못했습니다."
+              failed=1
+              continue
+            fi
+
+            link=$(jq -n --arg url "$PR_URL" --arg title "$PR_TITLE" \
+              '{globalId: $url, object: {url: $url, title: $title}}')
+            if ! jira --request POST --data "$link" "$issue_url/remotelink" > /dev/null; then
+              echo "::error::$ticket 티켓에 PR 링크를 추가하지 못했습니다."
+              failed=1
+            fi
+
+            if jq -e '.fields.status.statusCategory.key == "done"' <<< "$issue" > /dev/null; then
+              echo "$ticket 티켓은 이미 완료되었습니다."
+              continue
+            fi
+            if ! jq -e --arg task "$JIRA_TASK_TYPE_ID" \
+              '.fields.issuetype | .subtask or .id == $task' <<< "$issue" > /dev/null; then
+              echo "::notice::$ticket 티켓은 작업이 아니므로 상태를 변경하지 않습니다."
+              continue
+            fi
+            if jq -e 'any(.fields.subtasks[]?; .fields.status.statusCategory.key != "done")' <<< "$issue" > /dev/null; then
+              echo "::notice::$ticket 티켓에 완료되지 않은 하위 작업이 존재합니다."
+              continue
+            fi
+
+            remaining=$(awk -v url="$PR_URL" '$1 != url' <<< "$open_pull_requests" \
+              | grep -iE "$ticket([^0-9]|\$)" \
+              | cut -d' ' -f1 || true)
+            if [ -n "$remaining" ]; then
+              echo "::notice::$ticket 티켓에 열린 PR이 존재합니다." $remaining
+              continue
+            fi
+
+            transition=$(jira "$issue_url/transitions" \
+              | jq -r 'first(.transitions[] | select(.to.statusCategory.key == "done") | .id) // empty' || true)
+            if [ -z "$transition" ]; then
+              echo "::error::$ticket 티켓을 완료로 변경할 수 없습니다."
+              failed=1
+              continue
+            fi
+            if jira --request POST --data "{\"transition\":{\"id\":\"$transition\"}}" "$issue_url/transitions"; then
+              echo "$ticket 티켓을 완료로 변경했습니다."
+            else
+              echo "::error::$ticket 티켓을 완료로 변경하지 못했습니다."
+              failed=1
+            fi
+          done
+          exit "$failed"
